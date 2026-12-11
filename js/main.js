@@ -5,6 +5,9 @@ class PassCloudApp {
         this.currentFileName = '';
         this.wordList = [];
         this.originalLineCount = 0;
+        this.fileGeneration = 0;
+        this.activeReader = null;
+        this.drawTimer = null;
         
         // 分析モジュールの初期化
         this.wordCloudAnalysis = null;
@@ -166,6 +169,7 @@ class PassCloudApp {
 
     // 拡張子、MIME、サイズを読み込み前に検証する。
     selectFile(file) {
+        this.cancelAnalysis();
         if (!/\.txt$/i.test(file.name) || !file.type.startsWith('text/')) {
             this.currentFile = null;
             this.updateFileInfo('');
@@ -203,55 +207,96 @@ class PassCloudApp {
 
     // 分析実行
     analyze() {
+        const button = document.getElementById('analyzeButton');
+        if (button.disabled) return;
         if (!this.currentFile) {
             PassCloudUtils.notify('status.noFile');
             return;
         }
 
+        this.cancelAnalysis();
+        const generation = this.fileGeneration;
+        const file = this.currentFile;
         PassCloudUtils.showLoading('loading.reading');
-
-        const button = document.getElementById('analyzeButton');
-        if (button.disabled) return;
         button.disabled = true;
+        const reader = new FileReader();
+        this.activeReader = reader;
+        const isCurrent = () => generation === this.fileGeneration && this.activeReader === reader;
         const finish = () => {
+            if (!isCurrent()) return;
+            this.activeReader = null;
+            this.drawTimer = null;
             PassCloudUtils.hideLoading();
             button.disabled = false;
         };
-        const reader = new FileReader();
+        const fail = key => {
+            if (!isCurrent()) return;
+            this.clearResults();
+            finish();
+            PassCloudUtils.notify(key);
+        };
         reader.onload = (e) => {
+            if (!isCurrent()) return;
             const text = e.target.result;
             PassCloudUtils.showLoading('loading.analyzing');
             try {
                 this.processText(text);
             } catch {
-                finish();
-                PassCloudUtils.notify('status.processFailed');
+                fail('status.processFailed');
                 return;
             }
-
-            const activeMode = document.querySelector("#tabs button.active").dataset.tab;
             
             // DOM更新を待ってから描画
-            setTimeout(() => {
+            this.drawTimer = setTimeout(() => {
+                if (!isCurrent()) return;
                 try {
+                    const activeMode = document.querySelector("#tabs button.active").dataset.tab;
                     this.drawCurrentMode(activeMode);
                     if (this.wordList.length === 0) PassCloudUtils.notify('status.empty');
                     else PassCloudUtils.notify('status.done');
+                } catch {
+                    fail('status.processFailed');
                 } finally {
                     finish();
                 }
             }, 100);
         };
         reader.onerror = () => {
-            finish();
-            PassCloudUtils.notify('status.readFailed');
+            fail('status.readFailed');
         };
         reader.onabort = reader.onerror;
         try {
-            reader.readAsText(this.currentFile, 'UTF-8');
+            reader.readAsText(file, 'UTF-8');
         } catch {
             reader.onerror();
         }
+    }
+
+    // 選び直し・ページ終了では、古い完了・エラー・描画待ちをすべて無効にする。
+    cancelAnalysis() {
+        ++this.fileGeneration;
+        const reader = this.activeReader;
+        this.activeReader = null;
+        clearTimeout(this.drawTimer);
+        this.drawTimer = null;
+        if (reader?.readyState === 1) reader.abort();
+        this.clearResults();
+        PassCloudUtils.hideLoading();
+        document.getElementById('analyzeButton').disabled = false;
+    }
+
+    // 表示名を新しいファイルへ替えるとき、前のファイルの結果を残さない。
+    clearResults() {
+        this.wordCloudAnalysis?.cleanup();
+        this.partialAnalysis?.cleanup();
+        this.heatmapAnalysis?.cleanup();
+        if (typeof WordCloud === 'function') WordCloud.stop?.();
+        this.wordList = [];
+        this.originalLineCount = 0;
+        for (const module of [this.wordCloudAnalysis, this.partialAnalysis, this.statsAnalysis, this.heatmapAnalysis]) {
+            module?.updateData([], 0);
+        }
+        document.querySelectorAll('.viewPanel').forEach(panel => PassCloudUtils.showNoData(panel, true));
     }
 
     // テキスト処理
@@ -441,9 +486,7 @@ class PassCloudApp {
 
     // クリーンアップ
     cleanup() {
-        this.wordCloudAnalysis?.cleanup();
-        this.partialAnalysis?.cleanup();
-        this.heatmapAnalysis?.cleanup();
+        this.cancelAnalysis();
         
         // ボディのスクロールを復元（念のため）
         document.body.style.overflow = '';

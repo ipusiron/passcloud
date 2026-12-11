@@ -75,6 +75,7 @@ passcloud/                             # アプリケーションのルート
 ├── test/                              # node --test で動く自動テスト（依存なし）
 │   ├── contrast.test.js               # 配色が WCAG 4.5:1 以上かを検証する
 │   ├── control-chars.test.js          # 制御文字の可視化と、入力を出す箇所を検証する
+│   ├── file-race.test.js              # ファイル選び直し・遅延コールバック・失敗状態の整合を検証する
 │   ├── format.test.js                 # 1 行に詰め込んだファイルがないかを検証する
 │   ├── heatmap.test.js                # ヒートマップのマトリクスと除外件数を検証する
 │   ├── html.test.js                   # index.html の CSP・meta・id・属性を静的に検証する
@@ -145,6 +146,14 @@ const { ctx, rect, scale } = PassCloudUtils.setupCanvas(canvas);
 ```
 
 ## Key Implementation Details
+
+### File selection and asynchronous analysis
+- Each selection and analysis has a generation; only its FileReader callbacks and delayed draw may update state.
+- `cancelAnalysis()` invalidates callbacks before aborting the reader, cancels the pending draw, and clears results.
+- Selecting an invalid/oversized file also clears prior results. Do not show a new filename beside old statistics.
+- Clear module data and drawing watchers/retries, then stop WordCloud before hiding all result panels.
+- Current read/process/draw failures release the button; obsolete failures and completion messages are ignored.
+- `test/file-race.test.js` controls actual app callback order without dependencies; use synthetic input only.
 
 ### Adding a New Analysis View
 1. Create `js/[name]-analysis.js` with class following existing pattern

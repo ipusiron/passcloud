@@ -113,6 +113,8 @@ Habits such as **"short and very common"** or **"concentrated at one length"** s
 4. Use the tabs to read the word cloud, the statistics and the heatmap.
 5. Use the "日本語" button at the top right to switch the language (`?lang=ja` also works).
 
+Selecting another file cancels any pending read and clears the previous results. Results stay empty until you run analysis on the new file. Selecting an unsupported or oversized file also clears the previous file's results.
+
 ---
 ### 📁 Sample file
 - Load `sample/passcloud_sample_1000.txt` to try the tool out.
@@ -432,6 +434,7 @@ passcloud/                             # the root of the application
 ├── test/                              # the automated tests that node --test runs (no dependency)
 │   ├── contrast.test.js               # checks that the colours reach WCAG 4.5:1
 │   ├── control-chars.test.js          # checks the substitution and where the input is printed
+│   ├── file-race.test.js              # checks replacement files, delayed callbacks and failure state
 │   ├── format.test.js                 # checks that no file was squeezed onto one line
 │   ├── heatmap.test.js                # checks the heatmap matrix and the excluded counts
 │   ├── html.test.js                   # checks the CSP, meta, ids and attributes of index.html
