@@ -32,7 +32,8 @@ function scriptKeys() {
     const keys = new Set();
     for (const [, source] of uiSources) {
         for (const match of source.matchAll(/I18n\.t\(\s*'([\w.]+[\w])'/g)) keys.add(match[1]);
-        for (const match of source.matchAll(/(?:notify|showLoading)\(\s*'([\w.]+[\w])'/g)) keys.add(match[1]);
+        // fail passes its literal key to notify after clearing the failed analysis.
+        for (const match of source.matchAll(/(?:notify|showLoading|fail)\(\s*'([\w.]+[\w])'/g)) keys.add(match[1]);
         for (const match of source.matchAll(/loadingKey = '([\w.]+[\w])'/g)) keys.add(match[1]);
     }
     return keys;
